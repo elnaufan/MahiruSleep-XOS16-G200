@@ -1,3 +1,5 @@
+![MahiruSleep XOS16 G200 banner](assets/mahiru-banner.png)
+
 # MahiruSleep XOS16 G200
 
 A screen-off CPU profile for the Infinix X6885 (Hot 60 Pro) with the Helio G200 and XOS 16. It offlines CPUs 3, 4, 5, and 7 and lowers both CPU clusters while the display is off, then restores the online cores and governors when the display wakes.
