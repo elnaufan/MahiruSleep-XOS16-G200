@@ -54,7 +54,7 @@ Leave it running while testing screen-off behaviour. In another root shell, retr
 su -c 'sh /data/adb/modules/mahirusleep_xos16_g200/system/bin/catlog'
 ```
 
-The log is written to `/data/local/tmp/mahiru-sleep-xos16-g200/log.txt`.
+`catlog` shows the screen/CPU snapshots from `/data/local/tmp/mahiru-sleep-xos16-g200/log.txt` and, when available, the service's CPU write results from `/data/local/tmp/mahirusleep-xos16-g200.log`.
 
 The installer also prints the original `mahiru.art` ASCII banner through `customize.sh`.
 

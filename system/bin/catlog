@@ -1,9 +1,22 @@
 #!/system/bin/sh
 LOG="/data/local/tmp/mahiru-sleep-xos16-g200/log.txt"
+SERVICE_LOG="/data/local/tmp/mahirusleep-xos16-g200.log"
+
+found_log=0
 
 if [ -f "$LOG" ]; then
     cat "$LOG"
-else
-    echo "No MahiruSleep log found. Run getlog first."
+    found_log=1
+fi
+
+if [ -f "$SERVICE_LOG" ]; then
+    echo
+    echo "===== CPU service actions ====="
+    cat "$SERVICE_LOG"
+    found_log=1
+fi
+
+if [ "$found_log" -eq 0 ]; then
+    echo "No MahiruSleep log found. Run getlog while testing, then try again."
     exit 1
 fi

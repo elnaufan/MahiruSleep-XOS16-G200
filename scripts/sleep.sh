@@ -35,6 +35,27 @@ write_value() {
     fi
 }
 
+write_value_retry() {
+    retry_node="$1"
+    retry_value="$2"
+    retry_count=1
+
+    while [ "$retry_count" -le 3 ]; do
+        if write_value "$retry_node" "$retry_value"; then
+            return 0
+        fi
+
+        if [ "$retry_count" -lt 3 ]; then
+            log "Retrying write to $retry_node (attempt $((retry_count + 1))/3)."
+            sleep 1
+        fi
+        retry_count=$((retry_count + 1))
+    done
+
+    log "Giving up on $retry_node after 3 attempts."
+    return 1
+}
+
 save_once() {
     [ -f "$STATE/saved" ] && return 0
     : > "$STATE/values"
@@ -64,22 +85,22 @@ restore_values() {
     log "Restoring saved CPU settings."
 
     while read -r cpu online; do
-        [ "$online" = "1" ] && write_value "/sys/devices/system/cpu/cpu$cpu/online" 1
+        [ "$online" = "1" ] && write_value_retry "/sys/devices/system/cpu/cpu$cpu/online" 1
     done < "$STATE/cpu_online"
 
     while read -r policy key value; do
         [ "$key" = "governor" ] || continue
         node="/sys/devices/system/cpu/cpufreq/$policy/scaling_governor"
-        write_value "$node" "$value"
+        write_value_retry "$node" "$value"
     done < "$STATE/values"
 
     # Match the original MahiruSleep screen-on frequency profile.
     # These are fixed caps, not the hardware maximum.
-    write_value "/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq" 2000000
-    write_value "/sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq" 2200000
+    write_value_retry "/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq" 2000000
+    write_value_retry "/sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq" 2200000
 
     while read -r cpu online; do
-        [ "$online" = "0" ] && write_value "/sys/devices/system/cpu/cpu$cpu/online" 0
+        [ "$online" = "0" ] && write_value_retry "/sys/devices/system/cpu/cpu$cpu/online" 0
     done < "$STATE/cpu_online"
 
     rm -f "$STATE/saved" "$STATE/values" "$STATE/cpu_online"
@@ -92,29 +113,36 @@ apply_sleep_profile() {
 
     for cpu in 3 4 5 7; do
         node="/sys/devices/system/cpu/cpu$cpu/online"
-        write_value "$node" 0
+        write_value_retry "$node" 0
     done
 
     for policy in /sys/devices/system/cpu/cpufreq/policy*; do
         [ -d "$policy" ] || continue
-        write_value "$policy/scaling_governor" powersave
+        write_value_retry "$policy/scaling_governor" powersave
     done
 
-    write_value "/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq" 500000
-    write_value "/sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq" 725000
+    write_value_retry "/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq" 500000
+    write_value_retry "/sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq" 725000
 
     log "Screen-off profile result: online=$(read_value /sys/devices/system/cpu/online)"
 }
 
 display_state() {
-    dumpsys power 2>/dev/null | grep -m 1 -E 'mWakefulness=|Display Power: state='
-}
+    power_dump="$(dumpsys power 2>/dev/null)"
 
-is_screen_on() {
-    state="$(display_state)"
-    case "$state" in
-        *Awake*|*"state=ON"*) return 0 ;;
-        *) return 1 ;;
+    # Prefer the display's actual state when Android reports it. Wakefulness
+    # can remain Awake while the display is off (for example, with a wakelock).
+    case "$power_dump" in
+        *"Display Power: state=ON"*) echo on; return ;;
+        *"Display Power: state=OFF"*) echo off; return ;;
+        *"Display Power: state="*) echo unknown; return ;;
+    esac
+
+    # Some XOS builds omit the Display Power line from dumpsys power.
+    case "$power_dump" in
+        *"mWakefulness=Awake"*) echo on ;;
+        *"mWakefulness=Asleep"*) echo off ;;
+        *) echo unknown ;;
     esac
 }
 
@@ -130,19 +158,34 @@ log "Started display polling loop."
 
 last_state="unknown"
 while :; do
-    if is_screen_on; then
-        current_state="on"
-    else
-        current_state="off"
-    fi
+    current_state="$(display_state)"
+
+    case "$current_state" in
+        off)
+            if [ "$current_state" != "$last_state" ]; then
+                apply_sleep_profile
+                log "Display state: off"
+            fi
+            ;;
+        on)
+            if [ "$current_state" != "$last_state" ]; then
+                restore_values
+                log "Display state: on"
+            fi
+            ;;
+        *)
+            # An unreadable or unfamiliar display state must not be treated as
+            # screen-off. Restore any active profile until the state is known.
+            if [ -f "$STATE/saved" ]; then
+                restore_values
+            fi
+            if [ "$last_state" != "unknown" ]; then
+                log "Display state is unknown; restored CPU settings and waiting."
+            fi
+            ;;
+    esac
 
     if [ "$current_state" != "$last_state" ]; then
-        if [ "$current_state" = "off" ]; then
-            apply_sleep_profile
-        else
-            restore_values
-        fi
-        log "Display state: $current_state"
         last_state="$current_state"
     fi
 
