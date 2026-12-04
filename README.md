@@ -40,9 +40,11 @@ A: whenever.
 
 ## Install
 
-Download `MahiruSleep-XOS16-G200-v1.0.0.zip` from GitHub Releases and install it through the KernelSU Manager's Modules page, then reboot. The archive is packaged with `module.prop` at its root.
+Download `MahiruSleep-XOS16-G200-v1.0.1.zip` from GitHub Releases and install it through the KernelSU Manager's Modules page, then reboot. The archive is packaged with `module.prop` at its root.
 
 This profile is tested on Infinix X6885 / Hot 60 Pro, Helio G200, Android 16 / XOS 16. CPU policy layouts differ across devices, so do not install it on a different model without checking its CPU topology.
+
+Version 1.0.1 handles `Dozing` display states and stale service PID files, and restarts the CPU controller if it exits.
 
 ## Logging and diagnostics
 

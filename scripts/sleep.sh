@@ -134,14 +134,14 @@ display_state() {
     # can remain Awake while the display is off (for example, with a wakelock).
     case "$power_dump" in
         *"Display Power: state=ON"*) echo on; return ;;
-        *"Display Power: state=OFF"*) echo off; return ;;
+        *"Display Power: state=OFF"*|*"Display Power: state=DOZE"*) echo off; return ;;
         *"Display Power: state="*) echo unknown; return ;;
     esac
 
     # Some XOS builds omit the Display Power line from dumpsys power.
     case "$power_dump" in
         *"mWakefulness=Awake"*) echo on ;;
-        *"mWakefulness=Asleep"*) echo off ;;
+        *"mWakefulness=Asleep"*|*"mWakefulness=Dozing"*) echo off ;;
         *) echo unknown ;;
     esac
 }
@@ -180,7 +180,8 @@ while :; do
                 restore_values
             fi
             if [ "$last_state" != "unknown" ]; then
-                log "Display state is unknown; restored CPU settings and waiting."
+                state_summary="$(dumpsys power 2>/dev/null | grep -E 'mWakefulness=|Display Power: state=')"
+                log "Display state is unknown; restored CPU settings and waiting. power reports: ${state_summary:-no recognized state line}"
             fi
             ;;
     esac
